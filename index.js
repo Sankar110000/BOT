@@ -1,17 +1,42 @@
 import { config } from "dotenv"
 config({ path: "./.env" })
 
-import { Telegraf, Markup } from 'telegraf'
+import { Telegraf, Markup, session } from 'telegraf'
 import { message } from 'telegraf/filters'
 import { getResponse } from './commands/ai_response.js'
 
-
-
 const bot = new Telegraf(process.env.BOT_TOKEN)
 
-bot.command("start", async (ctx) => {
+bot.use(session())
+
+bot.use((ctx, next) => {
+    ctx.session ??= {isChatting: false};
+    return next()
+})
+
+bot.command("start", async(ctx) => {
     const username = ctx.update.message.from.first_name
     await ctx.reply(`Hello ${username}`)
+    await ctx.reply(`I am your AI assiatnt to make your daily works more easier`, 
+        Markup.inlineKeyboard([
+            [Markup.button.callback("Chat with AI", "chat-action")],
+            [Markup.button.callback("Connect Apps", "connect-action")],
+        ])
+    )
+})
+
+bot.command("endchat", async (ctx) => {
+    ctx.session.isChatting = false
+    await ctx.reply(`You chat has been ended`, 
+        Markup.inlineKeyboard([
+            [Markup.button.callback("Chat with AI", "chat-action")],
+            [Markup.button.callback("Connect Apps", "connect-action")],
+        ])
+    )
+})
+
+bot.action("connect-action", async (ctx) => {
+   
     await ctx.reply(`Below are the available connectors 👇`, 
         Markup.inlineKeyboard([
             [Markup.button.callback("Gmail", "gmail_connector_action")],
@@ -19,7 +44,18 @@ bot.command("start", async (ctx) => {
     )
 })
 
-bot.on(message("text"), async(ctx) => {
+
+bot.action("chat-action", async(ctx) => {
+    ctx.session.isChatting = true
+    ctx.reply("Ur connected to the Ai assistant 🤖")
+    ctx.reply("You can end the chat by sending '/end-chat'")
+})
+
+bot.on(message('text'), async (ctx) => {
+    if (!ctx.session.isChatting) {
+        ctx.reply("Invlaid input")
+        return
+    }
     const result = await getResponse(ctx.update.message.text)
     ctx.reply(result)
 })
