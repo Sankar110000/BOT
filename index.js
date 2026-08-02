@@ -4,13 +4,15 @@ config({ path: "./.env" })
 import { Telegraf, Markup, session } from 'telegraf'
 import { message } from 'telegraf/filters'
 import { getResponse } from './commands/ai_response.js'
+import { AIMessage, HumanMessage } from "langchain"
+import agent from "./graph/index.js"
 
 const bot = new Telegraf(process.env.BOT_TOKEN)
 
 bot.use(session())
 
 bot.use((ctx, next) => {
-    ctx.session ??= {isChatting: false};
+    ctx.session ??= {isChatting: false, messages: []};
     return next()
 })
 
@@ -47,8 +49,10 @@ bot.action("connect-action", async (ctx) => {
 
 bot.action("chat-action", async(ctx) => {
     ctx.session.isChatting = true
+    console.log(ctx.session.isChatting);
+    
     ctx.reply("Ur connected to the Ai assistant 🤖")
-    ctx.reply("You can end the chat by sending '/end-chat'")
+    ctx.reply("You can end the chat by sending '/endchat'")
 })
 
 bot.on(message('text'), async (ctx) => {
@@ -56,7 +60,11 @@ bot.on(message('text'), async (ctx) => {
         ctx.reply("Invlaid input")
         return
     }
-    const result = await getResponse(ctx.update.message.text)
+    ctx.session.messages.push(new HumanMessage(ctx.update.message.text))
+    const result = await agent.invoke({messages: [new HumanMessage("Hello")]})
+    ctx.session.messages.push(new AIMessage(result))
+
+    console.log(ctx.session.messages)
     ctx.reply(result)
 })
 
